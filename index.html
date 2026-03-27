@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Escalada da Montanha</title>
+    <style>
+        body {
+            margin: 0;
+            background: #111;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            font-family: Arial, sans-serif;
+            color: white;
+        }
+        canvas {
+            border: 3px solid #555;
+            image-rendering: pixelated;
+        }
+        #game-container {
+            text-align: center;
+        }
+        h1 {
+            margin-bottom: 10px;
+        }
+        #score {
+            font-size: 24px;
+            margin-bottom: 10px;
+        }
+    </style>
+</head>
+<body>
+    <div id="game-container">
+        <h1>🏔️ Escalada da Montanha 🏔️</h1>
+        <div id="score">Altura: 0 metros | Nível: 1</div>
+        <canvas id="gameCanvas" width="400" height="600"></canvas>
+        <p>Use as setas ← → para mover e ↑ para subir mais rápido.<br>
+           Evite cair! Chegue o mais alto possível.</p>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const scoreElement = document.getElementById('score');
+
+        // Variáveis do jogo
+        let player = {
+            x: 180,
+            y: 400,
+            width: 30,
+            height: 40,
+            speed: 4,
+            climbSpeed: 6,
+            velocityY: 0,
+            onGround: false
+        };
+
+        let platforms = [];
+        let cameraY = 0;
+        let score = 0;
+        let level = 1;
+        let gameOver = false;
+        let keys = {};
+
+        // Gerar plataformas iniciais
+        function generatePlatforms() {
+            platforms = [];
+            for (let i = 0; i < 15; i++) {
+                platforms.push({
+                    x: Math.random() * (canvas.width - 100),
+                    y: canvas.height - (i * 80) - 100,
+                    width: 80 + Math.random() * 60,
+                    height: 15
+                });
+            }
+        }
+
+        // Controles
+        window.addEventListener('keydown', e => keys[e.key] = true);
+        window.addEventListener('keyup', e => keys[e.key] = false);
+
+        function update() {
+            if (gameOver) return;
+
+            // Movimento horizontal
+            if (keys['ArrowLeft'] || keys['a']) player.x -= player.speed;
+            if (keys['ArrowRight'] || keys['d']) player.x += player.speed;
+
+            // Subida mais rápida
+            let climb = (keys['ArrowUp'] || keys['w']) ? player.climbSpeed : 2;
+
+            player.velocityY += 0.4; // gravidade
+            player.y += player.velocityY;
+
+            // Limitar jogador na tela
+            if (player.x < 0) player.x = 0;
+            if (player.x + player.width > canvas.width) player.x = canvas.width - player.width;
+
+            // Colisão com plataformas
+            player.onGround = false;
+            for (let p of platforms) {
+                if (
+                    player.x < p.x + p.width &&
+                    player.x + player.width > p.x &&
+                    player.y + player.height > p.y &&
+                    player.y + player.height - player.velocityY <= p.y
+                ) {
+                    player.y = p.y - player.height;
+                    player.velocityY = 0;
+                    player.onGround = true;
+                }
+            }
+
+            // Subir a câmera quando o jogador sobe
+            if (player.y < 200) {
+                let diff = 200 - player.y;
+                cameraY += diff;
+                player.y = 200;
+
+                // Mover plataformas para baixo (efeito de subir)
+                for (let p of platforms) {
+                    p.y += diff;
+                }
+
+                score += Math.floor(diff / 2);
+            }
+
+            // Gerar novas plataformas no topo
+            if (platforms[platforms.length - 1].y > -50) {
+                platforms.push({
+                    x: Math.random() * (canvas.width - 100),
+                    y: platforms[platforms.length - 1].y - 70 - Math.random() * 30,
+                    width: 80 + Math.random() * 60,
+                    height: 15
+                });
+            }
+
+            // Remover plataformas que saíram da tela
+            if (platforms[0].y > canvas.height + 50) {
+                platforms.shift();
+            }
+
+            // Game Over se cair muito
+            if (player.y > canvas.height + 100) {
+                gameOver = true;
+            }
+
+            // Atualizar nível
+            level = Math.floor(score / 300) + 1;
+            scoreElement.textContent = `Altura: ${score} metros | Nível: ${level}`;
+        }
+
+        function draw() {
+            // Céu com gradiente
+            let grad = ctx.createLinearGradient(0, 0, 0, canvas.height);
+            grad.addColorStop(0, '#87CEEB');
+            grad.addColorStop(1, '#E0F7FA');
+            ctx.fillStyle = grad;
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            // Montanha ao fundo (simples)
+            ctx.fillStyle = '#555';
+            ctx.beginPath();
+            ctx.moveTo(0, canvas.height);
+            ctx.lineTo(100, 200);
+            ctx.lineTo(250, 100);
+            ctx.lineTo(350, 250);
+            ctx.lineTo(canvas.width, canvas.height);
+            ctx.fill();
+
+            // Desenhar plataformas (pedras)
+            ctx.fillStyle = '#666';
+            for (let p of platforms) {
+                ctx.fillRect(p.x, p.y - cameraY, p.width, p.height);
+                ctx.fillStyle = '#888';
+                ctx.fillRect(p.x + 10, p.y - cameraY + 5, p.width - 20, 5);
+                ctx.fillStyle = '#666';
+            }
+
+            // Desenhar jogador (alpinista simples)
+            ctx.fillStyle = '#FF4500';
+            ctx.fillRect(player.x, player.y - cameraY, player.width, player.height); // corpo
+
+            // Cabeça
+            ctx.fillStyle = '#FDBCB4';
+            ctx.beginPath();
+            ctx.arc(player.x + 15, player.y - cameraY + 10, 10, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Mochila
+            ctx.fillStyle = '#222';
+            ctx.fillRect(player.x + 5, player.y - cameraY + 15, 10, 15);
+
+            // Texto Game Over
+            if (gameOver) {
+                ctx.fillStyle = 'rgba(0,0,0,0.7)';
+                ctx.fillRect(0, 0, canvas.width, canvas.height);
+                ctx.fillStyle = '#FF0000';
+                ctx.font = 'bold 40px Arial';
+                ctx.textAlign = 'center';
+                ctx.fillText('GAME OVER', canvas.width/2, canvas.height/2 - 30);
+                ctx.font = '20px Arial';
+                ctx.fillStyle = 'white';
+                ctx.fillText(`Altura final: ${score} metros`, canvas.width/2, canvas.height/2 + 20);
+                ctx.fillText('Recarregue a página para jogar novamente', canvas.width/2, canvas.height/2 + 60);
+            }
+        }
+
+        function gameLoop() {
+            update();
+            draw();
+            requestAnimationFrame(gameLoop);
+        }
+
+        // Iniciar o jogo
+        generatePlatforms();
+        gameLoop();
+    </script>
+</body>
+</html>
